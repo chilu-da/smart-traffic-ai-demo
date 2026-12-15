@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Smart Traffic AI — 一件ずつの通信を解析して優先レーンへ仕分けるネットワーク制御デモ">
+  <title>Smart Traffic AI — Traffic Sorting Console</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell" id="app" data-mode="ai">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div>
+          <p class="eyebrow">NETWORK INTELLIGENCE CONSOLE</p>
+          <h1>Smart Traffic <em>AI</em></h1>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="live-status" aria-label="System status">
+          <span class="live-dot"></span>
+          <span>SYSTEM ONLINE</span>
+        </div>
+        <div class="mode-switch" role="group" aria-label="AI mode">
+          <button class="mode-button" id="mode-off" type="button" onclick="setMode('off')">AI OFF</button>
+          <button class="mode-button is-active" id="mode-ai" type="button" onclick="setMode('ai')">AI ON</button>
+        </div>
+        <button class="replay-button" type="button" onclick="restartDemo()">
+          <span aria-hidden="true">↻</span> DEMO REPLAY
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="metrics" aria-label="Network status">
+        <article class="metric metric--load">
+          <div class="load-ring" aria-hidden="true"><span id="network-load">0%</span></div>
+          <div>
+            <p>NETWORK LOAD</p>
+            <strong id="network-load-label">CALIBRATING</strong>
+            <small id="congestion-note">AI is monitoring every flow</small>
+          </div>
+        </article>
+        <article class="metric">
+          <p>ACTIVE TRAFFIC</p>
+          <strong id="traffic-total">0</strong>
+          <small>independent flows detected</small>
+        </article>
+        <article class="metric">
+          <p>PROTECTED FLOWS</p>
+          <strong id="protected-total">0</strong>
+          <small>critical traffic guaranteed</small>
+        </article>
+        <article class="metric metric--decision">
+          <p>AI DECISION</p>
+          <strong id="decision-state">SCANNING</strong>
+          <small id="decision-detail">Waiting for traffic telemetry</small>
+        </article>
+      </section>
+
+      <section class="traffic-board" aria-label="AI traffic sorting workspace">
+        <aside class="sorting-panel">
+          <div class="panel-kicker"><span class="scanner-dot"></span> REAL-TIME ENGINE</div>
+          <div class="sorting-heading">
+            <div>
+              <p class="eyebrow">AI TRAFFIC SORTING</p>
+              <h2 id="sorting-title">NEW TRAFFIC DETECTED</h2>
+            </div>
+            <span class="sorting-state" id="sorting-state">READY</span>
+          </div>
+
+          <div class="sorting-stage" id="sorting-stage" aria-live="polite"></div>
+
+          <div class="sorting-footer">
+            <div class="sort-progress" aria-label="Sorting progress">
+              <span>ROUTED</span>
+              <strong id="sorting-progress">0 / 0</strong>
+            </div>
+            <div class="sort-progress-bar"><span id="sorting-progress-bar"></span></div>
+            <p id="sorting-caption">Each flow is inspected before it gets a lane.</p>
+          </div>
+        </aside>
+
+        <section class="lane-area" id="lane-area" aria-label="Traffic priority lanes">
+          <div class="lanes-grid" id="lanes-grid">
+            <section class="priority-lane priority-lane--high" aria-labelledby="high-lane-title">
+              <header class="lane-header">
+                <div>
+                  <p>HIGH</p>
+                  <h2 id="high-lane-title">Critical Traffic</h2>
+                </div>
+                <div class="lane-summary"><strong id="high-count">0 TRAFFIC</strong><span id="high-bandwidth">0 Mbps</span></div>
+              </header>
+              <div class="lane-hint">AI-protected · latency-sensitive</div>
+              <div class="lane-cards" id="lane-high"></div>
+            </section>
+
+            <section class="priority-lane priority-lane--medium" aria-labelledby="medium-lane-title">
+              <header class="lane-header">
+                <div>
+                  <p>MEDIUM</p>
+                  <h2 id="medium-lane-title">Normal Traffic</h2>
+                </div>
+                <div class="lane-summary"><strong id="medium-count">0 TRAFFIC</strong><span id="medium-bandwidth">0 Mbps</span></div>
+              </header>
+              <div class="lane-hint">Balanced allocation · adaptive</div>
+              <div class="lane-cards" id="lane-medium"></div>
+            </section>
+
+            <section class="priority-lane priority-lane--low" aria-labelledby="low-lane-title">
+              <header class="lane-header">
+                <div>
+                  <p>LOW</p>
+                  <h2 id="low-lane-title">Background Traffic</h2>
+                </div>
+                <div class="lane-summary"><strong id="low-count">0 TRAFFIC</strong><span id="low-bandwidth">0 Mbps</span></div>
+              </header>
+              <div class="lane-hint">Deferred when the network is busy</div>
+              <div class="lane-cards" id="lane-low"></div>
+            </section>
+          </div>
+
+          <section class="unmanaged-lane" id="unmanaged-lane" aria-labelledby="unmanaged-title">
+            <header class="lane-header">
+              <div>
+                <p>AI OFF</p>
+                <h2 id="unmanaged-title">UNMANAGED TRAFFIC</h2>
+              </div>
+              <div class="lane-summary"><strong id="unmanaged-count">0 TRAFFIC</strong><span id="unmanaged-bandwidth">0 Mbps</span></div>
+            </header>
+            <p class="unmanaged-message">TRAFFIC UNSORTED — turn AI ON to analyze every flow and route it to the right lane.</p>
+            <div class="lane-cards lane-cards--unmanaged" id="unmanaged-cards"></div>
+          </section>
+        </section>
+      </section>
+
+      <section class="bottom-grid">
+        <article class="decision-stream">
+          <header class="section-header">
+            <div>
+              <p class="eyebrow">LIVE EXPLANATION</p>
+              <h2>AI Decision Stream</h2>
+            </div>
+            <span class="stream-label" id="stream-label">LIVE</span>
+          </header>
+          <div class="decision-log" id="decision-log" aria-live="polite"></div>
+        </article>
+
+        <article class="allocation-card">
+          <header class="section-header">
+            <div>
+              <p class="eyebrow">DYNAMIC CONTROL</p>
+              <h2>Bandwidth Allocation</h2>
+            </div>
+            <strong class="capacity">100 <small>Mbps</small></strong>
+          </header>
+          <div class="allocation-rows">
+            <div class="allocation-row allocation-row--high"><span>HIGH</span><div><i id="allocation-high"></i></div><strong id="allocation-high-value">0 Mbps</strong></div>
+            <div class="allocation-row allocation-row--medium"><span>MEDIUM</span><div><i id="allocation-medium"></i></div><strong id="allocation-medium-value">0 Mbps</strong></div>
+            <div class="allocation-row allocation-row--low"><span>LOW</span><div><i id="allocation-low"></i></div><strong id="allocation-low-value">0 Mbps</strong></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="scenario-bar" aria-label="Demo scenarios">
+        <div>
+          <p class="eyebrow">SIMULATION SCENARIO</p>
+          <strong id="scenario-name">School day</strong>
+        </div>
+        <div class="scenario-actions">
+          <button class="scenario-button is-active" data-scenario="normal" type="button" onclick="switchScenario('normal')">School day</button>
+          <button class="scenario-button" data-scenario="class" type="button" onclick="switchScenario('class')">Online class</button>
+          <button class="scenario-button" data-scenario="congestion" type="button" onclick="switchScenario('congestion')">Congestion</button>
+          <button class="scenario-button" data-scenario="emergency" type="button" onclick="switchScenario('emergency')">Emergency</button>
+        </div>
+        <p class="scenario-description" id="scenario-description">A complete AI sorting demonstration begins automatically.</p>
+      </section>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

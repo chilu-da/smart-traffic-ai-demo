@@ -1,0 +1,2217 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Smart Traffic AI — 一件ずつの通信を解析して優先レーンへ仕分けるネットワーク制御デモ">
+  <title>Smart Traffic AI — トラフィック仕分けコンソール</title>
+  <style>
+:root {
+  --canvas: #1c1c1c;
+  --panel: #333333;
+  --panel-elevated: #3d3d3d;
+  --line: rgba(255, 255, 255, .12);
+  --line-bright: rgba(255, 255, 255, .24);
+  --text: #ffffff;
+  --muted: #b0b0b0;
+  --dim: #888888;
+  --ai: #ffffff;
+  --ai-soft: rgba(255, 255, 255, .08);
+  --high: #ff6f78;
+  --high-soft: rgba(255, 111, 120, .14);
+  --medium: #f3c963;
+  --medium-soft: rgba(243, 201, 99, .14);
+  --low: #7ba6ff;
+  --low-soft: rgba(123, 166, 255, .14);
+  --radius: 10px;
+  --radius-sm: 8px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+html { background: var(--canvas); }
+
+body {
+  min-width: 320px;
+  color: var(--text);
+  background: var(--canvas);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.35;
+  font-size: 13px;
+}
+
+button { font: inherit; }
+
+button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  width: min(1680px, calc(100% - 24px));
+  height: 100vh;
+  margin: 0 auto;
+  padding: 10px 0 12px;
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-shrink: 0;
+  padding: 0 2px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand, .topbar-actions, .live-status, .mode-switch, .sorting-heading, .lane-header, .section-header, .scenario-bar, .scenario-actions, .panel-header { display: flex; align-items: center; }
+
+.brand { gap: 10px; }
+
+.brand-mark {
+  display: grid;
+  grid-template-columns: repeat(3, 4px);
+  align-items: end;
+  gap: 3px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border: 1px solid var(--line-bright);
+  border-radius: 7px;
+  background: var(--panel);
+}
+
+.brand-mark i { display: block; border-radius: 3px 3px 1px 1px; background: var(--text); }
+.brand-mark i:nth-child(1) { height: 7px; opacity: .45; }
+.brand-mark i:nth-child(2) { height: 12px; opacity: .7; }
+.brand-mark i:nth-child(3) { height: 17px; }
+
+.eyebrow, .metric > p, .lane-header p, .panel-kicker, .traffic-card__eyebrow, .analysis-title, .sort-progress > span {
+  margin: 0;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.brand .eyebrow { margin-bottom: 1px; font-size: 8px; color: var(--muted); }
+.brand h1 { margin: 0; font-size: 18px; letter-spacing: -.03em; line-height: 1; }
+.brand h1 em { color: var(--text); font-style: normal; font-weight: 800; }
+
+.topbar-actions { justify-content: flex-end; gap: 8px; }
+
+.live-status {
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.live-dot, .scanner-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text);
+  animation: pulse 1.8s infinite;
+}
+
+@keyframes pulse { 55% { opacity: .35; } 100% { opacity: 1; } }
+
+.mode-switch { overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+
+.mode-button, .replay-button, .scenario-button {
+  min-height: 30px;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  transition: background .15s ease, color .15s ease;
+}
+
+.mode-button { min-width: 64px; padding: 0 11px; }
+.mode-button:hover, .scenario-button:hover { color: var(--text); background: var(--panel-elevated); }
+.mode-button.is-active { color: var(--canvas); background: var(--text); }
+#mode-off.is-active { color: #fff; background: var(--high); animation: pulse-danger 1.5s infinite; border-color: var(--high); font-size: 11px; }
+@keyframes pulse-danger { 0%, 100% { box-shadow: 0 0 0px var(--high); } 50% { box-shadow: 0 0 15px var(--high); } }
+
+
+.replay-button {
+  padding: 0 11px;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+.replay-button:hover { background: var(--panel-elevated); }
+.replay-button span { margin-right: 3px; font-size: 13px; line-height: 0; }
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 10px;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, 1fr);
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.metric {
+  min-height: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.metric > p { margin-bottom: 4px; }
+.metric > strong { display: block; font-size: 18px; letter-spacing: -.03em; line-height: 1; }
+.metric > small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+.metric--decision > strong { font-size: 13px; letter-spacing: .02em; }
+
+.metric--load { display: flex; align-items: center; gap: 10px; }
+.metric--load > div:last-child { min-width: 0; }
+
+.load-ring {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  place-items: center;
+}
+
+.load-ring__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.load-ring__track {
+  fill: none;
+  stroke: rgba(255, 255, 255, .12);
+  stroke-width: 3;
+}
+
+.load-ring__fill {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 97.4;
+  stroke-dashoffset: 97.4;
+  transition: stroke .3s ease, stroke-dashoffset .45s ease;
+}
+
+.load-ring span {
+  position: relative;
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.metric--load strong { font-size: 14px; }
+
+.traffic-board {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.app-shell[data-mode="ai"] .traffic-board {
+  grid-template-columns: minmax(150px, .72fr) minmax(200px, .95fr) minmax(0, 2.1fr);
+}
+
+.app-shell[data-mode="off"] .traffic-board {
+  grid-template-columns: minmax(200px, .85fr) minmax(0, 2.4fr);
+}
+
+.incoming-panel, .sorting-panel, .priority-lane, .unmanaged-lane, .decision-stream, .allocation-card, .scenario-bar {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  min-height: 0;
+  overflow: hidden;
+}
+
+.incoming-panel {
+  display: none;
+  flex-direction: column;
+}
+
+.app-shell[data-mode="ai"] .incoming-panel { display: flex; }
+
+.panel-header {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel-header h2 {
+  margin: 2px 0 0;
+  font-size: 12px;
+  letter-spacing: -.02em;
+}
+
+.panel-badge, .sorting-state, .stream-label {
+  padding: 3px 6px;
+  color: var(--text);
+  border: 1px solid var(--line-bright);
+  border-radius: 5px;
+  background: var(--panel-elevated);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+.sorting-state.is-off { color: var(--dim); border-color: var(--line); background: var(--canvas); }
+
+.panel-hint {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+  font-size: 9px;
+  line-height: 1.4;
+}
+
+.incoming-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.incoming-cards .traffic-card { cursor: pointer; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; }
+.incoming-cards .traffic-card:hover { transform: translateY(-3px) scale(1.02); box-shadow: 0 6px 16px rgba(255, 255, 255, 0.15); border-color: var(--text); z-index: 10; }
+.incoming-cards:empty::after {
+  display: grid;
+  grid-column: 1 / -1;
+  place-items: center;
+  min-height: 48px;
+  color: var(--dim);
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  content: "すべて仕分け済み";
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.sorting-panel {
+  display: flex;
+  flex-direction: column;
+  border-color: var(--line-bright);
+}
+
+.panel-kicker { display: flex; align-items: center; gap: 6px; padding: 10px 12px 0; color: var(--muted); font-size: 8px; }
+.scanner-dot { width: 5px; height: 5px; }
+
+.sorting-heading {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sorting-heading h2 { margin: 2px 0 0; font-size: 12px; letter-spacing: -.02em; }
+
+.sorting-stage {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  place-items: center;
+  padding: 8px;
+  overflow: hidden;
+}
+
+.sorting-idle, .ai-off-card {
+  width: 100%;
+  padding: 14px 10px;
+  text-align: center;
+  border: 1px dashed var(--line-bright);
+  border-radius: 8px;
+  background: var(--canvas);
+}
+
+.sorting-idle__icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 8px;
+  place-items: center;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  font-size: 14px;
+}
+
+.sorting-idle strong, .ai-off-card strong { display: block; font-size: 11px; letter-spacing: .04em; }
+.sorting-idle p, .ai-off-card p { margin: 4px 0 0; color: var(--muted); font-size: 10px; }
+
+.sorting-card { width: 100%; max-width: 100%; }
+.sorting-card .traffic-card { min-height: 0; border-color: var(--line-bright); }
+.sorting-card .traffic-card::before { background: var(--text); }
+
+.analysis-panel {
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+}
+
+.analysis-title { color: var(--muted); font-size: 8px; }
+.analysis-steps { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.analysis-steps li { position: relative; padding-left: 12px; color: var(--dim); font-size: 9px; }
+.analysis-steps li::before { position: absolute; top: 4px; left: 0; width: 4px; height: 4px; border: 1px solid currentColor; border-radius: 50%; content: ""; }
+.analysis-steps li.is-complete, .analysis-steps li.is-active { color: var(--text); }
+.analysis-steps li.is-complete::before { border-color: var(--text); background: var(--text); }
+.analysis-steps li.is-active::before { border-color: var(--text); animation: pulse 1.1s infinite; }
+
+.route-preview {
+  display: grid;
+  grid-template-columns: 1fr 10px 1fr 10px 1fr;
+  align-items: center;
+  gap: 3px;
+  margin-top: 6px;
+  padding: 6px;
+  border-radius: 5px;
+  background: var(--panel-elevated);
+}
+
+.route-preview > span, .route-preview > strong { text-align: center; font-size: 8px; font-weight: 800; letter-spacing: .04em; }
+.route-preview > span:not(.route-arrow) { color: var(--muted); }
+.route-preview .route-arrow { color: var(--text); font-size: 11px; }
+.route-preview .to-high { color: var(--high); }
+.route-preview .to-medium { color: var(--medium); }
+.route-preview .to-low { color: var(--low); }
+
+.sorting-footer {
+  flex-shrink: 0;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--canvas);
+}
+
+.sort-progress { display: flex; align-items: center; justify-content: space-between; }
+.sort-progress strong { color: var(--text); font-size: 10px; }
+.sort-progress-bar { height: 3px; margin: 5px 0 5px; overflow: hidden; border-radius: 99px; background: var(--panel-elevated); }
+.sort-progress-bar span { display: block; width: 0%; height: 100%; border-radius: inherit; background: var(--text); transition: width .45s ease; }
+.sorting-footer p { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.4; }
+
+.lane-area { min-width: 0; display: flex; flex-direction: column; min-height: 0; gap: 8px; }
+
+.lanes-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.priority-lane, .unmanaged-lane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.priority-lane::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  content: "";
+}
+
+.priority-lane--high::before { background: var(--high); }
+.priority-lane--medium::before { background: var(--medium); }
+.priority-lane--low::before { background: var(--low); }
+
+.lane-header {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 10px 10px 4px;
+  flex-shrink: 0;
+}
+
+.lane-header p { margin-bottom: 2px; }
+.priority-lane--high .lane-header p { color: var(--high); }
+.priority-lane--medium .lane-header p { color: var(--medium); }
+.priority-lane--low .lane-header p { color: var(--low); }
+.lane-header h2 { margin: 0; font-size: 11px; letter-spacing: -.01em; }
+
+.lane-summary { display: grid; text-align: right; white-space: nowrap; }
+.lane-summary strong { font-size: 8px; letter-spacing: .04em; }
+.lane-summary span { margin-top: 2px; color: var(--muted); font-size: 9px; }
+
+.lane-hint {
+  margin: 0 10px 6px;
+  padding: 4px 6px;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--canvas);
+  font-size: 8px;
+  flex-shrink: 0;
+}
+
+.lane-throughput {
+  margin: 0 10px 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--canvas);
+  flex-shrink: 0;
+}
+
+.lane-throughput__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.lane-throughput__label {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.lane-throughput__value {
+  color: var(--text);
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lane-throughput__chart {
+  position: relative;
+  height: 34px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-elevated);
+}
+
+.lane-throughput__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lane-throughput__grid {
+  stroke: rgba(255, 255, 255, .08);
+  stroke-width: .6;
+  vector-effect: non-scaling-stroke;
+}
+
+.lane-throughput__line {
+  fill: none;
+  stroke-width: 1.6;
+  vector-effect: non-scaling-stroke;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  transition: d .45s ease;
+}
+
+.lane-throughput__line--allocated {
+  stroke-width: 2;
+}
+
+.lane-throughput__line--demand {
+  stroke-dasharray: 4 3;
+  opacity: .75;
+}
+
+.priority-lane--high .lane-throughput__line--allocated,
+.priority-lane--high .lane-throughput__dot--allocated { stroke: var(--high); fill: var(--high); }
+.priority-lane--medium .lane-throughput__line--allocated,
+.priority-lane--medium .lane-throughput__dot--allocated { stroke: var(--medium); fill: var(--medium); }
+.priority-lane--low .lane-throughput__line--allocated,
+.priority-lane--low .lane-throughput__dot--allocated { stroke: var(--low); fill: var(--low); }
+
+.priority-lane--high .lane-throughput__line--demand,
+.priority-lane--high .lane-throughput__dot--demand { stroke: var(--high); fill: var(--high); }
+.priority-lane--medium .lane-throughput__line--demand,
+.priority-lane--medium .lane-throughput__dot--demand { stroke: var(--medium); fill: var(--medium); }
+.priority-lane--low .lane-throughput__line--demand,
+.priority-lane--low .lane-throughput__dot--demand { stroke: var(--low); fill: var(--low); }
+
+.lane-throughput__dot {
+  vector-effect: non-scaling-stroke;
+  transition: cx .45s ease, cy .45s ease;
+}
+
+.lane-throughput__legend {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: 7px;
+  font-weight: 700;
+}
+
+.lane-throughput__legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lane-throughput__swatch {
+  display: inline-block;
+  width: 10px;
+  height: 0;
+  border-top: 2px solid var(--text);
+}
+
+.lane-throughput__swatch--demand {
+  border-top-style: dashed;
+  opacity: .75;
+}
+
+.priority-lane--high .lane-throughput__swatch--allocated { border-color: var(--high); }
+.priority-lane--high .lane-throughput__swatch--demand { border-color: var(--high); }
+.priority-lane--medium .lane-throughput__swatch--allocated { border-color: var(--medium); }
+.priority-lane--medium .lane-throughput__swatch--demand { border-color: var(--medium); }
+.priority-lane--low .lane-throughput__swatch--allocated { border-color: var(--low); }
+.priority-lane--low .lane-throughput__swatch--demand { border-color: var(--low); }
+
+.lane-throughput__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.lane-throughput__latency {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.lane-throughput__note {
+  color: var(--dim);
+  font-size: 8px;
+  font-weight: 700;
+  text-align: right;
+  line-height: 1.25;
+}
+
+.lane-throughput.is-warning {
+  border-color: rgba(243, 201, 99, .55);
+}
+
+.lane-throughput.is-warning .lane-throughput__note {
+  color: var(--medium);
+}
+
+.lane-throughput.is-critical {
+  border-color: var(--high);
+  background: rgba(255, 111, 120, .08);
+}
+
+.lane-throughput.is-critical .lane-throughput__value,
+.lane-throughput.is-critical .lane-throughput__latency,
+.lane-throughput.is-critical .lane-throughput__note {
+  color: var(--high);
+}
+
+.lane-throughput.is-critical .lane-throughput__chart {
+  outline: 1px solid rgba(255, 111, 120, .45);
+}
+
+.app-shell[data-mode="off"] .lane-throughput {
+  padding: 10px 10px 9px;
+  border-width: 2px;
+}
+
+.app-shell[data-mode="off"] .lane-throughput__chart {
+  height: 44px;
+}
+
+.app-shell[data-mode="off"] .lane-throughput__value {
+  font-size: 11px;
+}
+
+.app-shell[data-mode="off"] .lane-throughput__label {
+  font-size: 9px;
+  color: var(--text);
+}
+
+.app-shell[data-mode="off"] .priority-lane--high .lane-throughput.is-critical {
+  animation: lane-alert 1.1s ease-in-out infinite;
+}
+
+.app-shell[data-mode="off"] .priority-lane--medium .lane-throughput.is-warning {
+  border-color: rgba(243, 201, 99, .7);
+}
+
+.app-shell[data-mode="off"] .priority-lane--high.is-lane-danger {
+  outline: 2px solid rgba(255, 111, 120, .35);
+  outline-offset: -2px;
+}
+
+@keyframes lane-alert {
+  50% { border-color: rgba(255, 111, 120, .35); background: rgba(255, 111, 120, .04); }
+}
+
+.app-shell[data-mode="ai"] .lane-throughput.is-healthy .lane-throughput__note {
+  color: var(--text);
+}
+
+.lane-cards {
+  display: grid;
+  align-content: start;
+  grid-template-columns: 1fr;
+  gap: 5px;
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow: hidden;
+}
+
+.lane-cards:empty::after {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  color: var(--dim);
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  content: "AIルート待機中";
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-align: center;
+}
+
+.traffic-card {
+  position: relative;
+  min-width: 0;
+  padding: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel-elevated);
+  transition: border-color .2s ease, transform .2s ease;
+}
+
+.traffic-card::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--lane-color, var(--text));
+  content: "";
+}
+
+.traffic-card--high { --lane-color: var(--high); }
+.traffic-card--medium { --lane-color: var(--medium); }
+.traffic-card--low { --lane-color: var(--low); }
+.traffic-card--pending { --lane-color: var(--dim); background: var(--canvas); }
+.traffic-card--unmanaged { --lane-color: var(--dim); }
+
+.traffic-card--compact {
+  min-height: 0;
+  padding: 6px 7px;
+}
+
+.traffic-card--compact h3 {
+  min-height: 0;
+  margin: 2px 0 0;
+  font-size: 10px;
+  line-height: 1.2;
+  text-transform: none;
+}
+
+.traffic-card--compact .traffic-card__eyebrow { font-size: 7px; padding-right: 0; }
+.traffic-card--compact .traffic-card__priority { display: none; }
+.traffic-card--compact .traffic-card__score,
+.traffic-card--compact .traffic-card__details,
+.traffic-card--compact .traffic-card__status { display: none; }
+
+.traffic-card.receiving { border-color: var(--text); }
+.traffic-card.just-sorted { animation: card-arrival .6s ease both; }
+
+@keyframes card-arrival {
+  0% { transform: scale(.92); opacity: .4; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.traffic-card.is-danger {
+  border-color: var(--high);
+  background: rgba(255, 111, 120, .08);
+  animation: card-danger-alert 1.1s ease-in-out infinite;
+}
+.traffic-card.is-danger::before {
+  background: var(--high);
+}
+.traffic-card.is-danger h3 {
+  color: var(--high);
+}
+.traffic-card.is-danger .traffic-card__eyebrow {
+  color: var(--high);
+  font-weight: 800;
+}
+.traffic-card.is-danger .traffic-card__priority {
+  color: var(--high);
+  border-color: var(--high);
+  background: var(--high-soft);
+}
+
+@keyframes card-danger-alert {
+  0%, 100% { 
+    border-color: rgba(255, 111, 120, .8); 
+    background: rgba(255, 111, 120, .1); 
+    box-shadow: none; 
+  }
+  50% { 
+    border-color: rgba(255, 111, 120, 1); 
+    background: rgba(255, 111, 120, .35); 
+    box-shadow: 0 0 25px rgba(255, 111, 120, .7); 
+  }
+}
+
+.traffic-card__eyebrow { padding-right: 36px; font-size: 7px; }
+.traffic-card h3 { min-height: 0; margin: 3px 0 6px; font-size: 11px; letter-spacing: -.01em; line-height: 1.15; text-transform: none; }
+
+.traffic-card__priority {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  padding: 2px 5px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+
+.traffic-card--high .traffic-card__priority { color: var(--high); background: var(--high-soft); }
+.traffic-card--medium .traffic-card__priority { color: var(--medium); background: var(--medium-soft); }
+.traffic-card--low .traffic-card__priority { color: var(--low); background: var(--low-soft); }
+.traffic-card--pending .traffic-card__priority,
+.traffic-card--unmanaged .traffic-card__priority { color: var(--muted); border-color: var(--line); background: var(--panel); }
+
+.traffic-card__score {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0 0 5px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.traffic-card__score span { color: var(--muted); font-size: 8px; }
+.traffic-card__score strong { color: var(--text); font-size: 15px; line-height: 1; }
+
+.traffic-card__details { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 6px; margin: 0; }
+.traffic-card__details dt { color: var(--dim); font-size: 7px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.traffic-card__details dd { margin: 0; color: var(--text); font-size: 9px; font-weight: 600; white-space: nowrap; }
+
+.traffic-card__status {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 4px;
+  border-radius: 3px;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+
+.status-protected { color: var(--high); background: var(--high-soft); border: 1px solid rgba(255, 111, 120, .3); }
+.status-stable { color: var(--text); background: var(--ai-soft); border: 1px solid var(--line); }
+.status-limited { color: var(--medium); background: var(--medium-soft); border: 1px solid rgba(243, 201, 99, .3); }
+.status-throttled { color: var(--low); background: var(--low-soft); border: 1px solid rgba(123, 166, 255, .3); }
+.status-unmanaged { color: var(--muted); background: var(--panel); border: 1px solid var(--line); }
+
+.unmanaged-lane { display: none; flex: 1; min-height: 0; }
+.unmanaged-lane .lane-header p { color: var(--muted); }
+
+.app-shell[data-mode="off"] .lanes-grid { display: grid; flex: 0 0 auto; }
+.app-shell[data-mode="off"] .unmanaged-lane { display: flex; flex: 1; min-height: 0; }
+.app-shell[data-mode="off"] .priority-lane .lane-cards { display: none; }
+.app-shell[data-mode="off"] .priority-lane .lane-hint {
+  color: var(--text);
+  font-size: 7px;
+  font-weight: 700;
+}
+.app-shell[data-mode="off"] .priority-lane--high .lane-hint { color: var(--high); }
+.app-shell[data-mode="off"] .priority-lane--medium .lane-hint { color: var(--medium); }
+.app-shell[data-mode="off"] .priority-lane--low .lane-hint { color: var(--low); }
+
+.unmanaged-message {
+  margin: 0 10px 6px;
+  padding: 6px 8px;
+  color: var(--muted);
+  border-left: 2px solid var(--dim);
+  background: var(--canvas);
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+.lane-cards--unmanaged {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 0 10px 10px;
+}
+
+.app-shell[data-mode="off"] .incoming-panel { display: none; }
+
+.bottom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(220px, .75fr) minmax(280px, 1fr);
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 0;
+}
+
+.decision-stream, .allocation-card { padding: 10px 12px; }
+
+.section-header {
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.section-header h2 { margin: 2px 0 0; font-size: 12px; letter-spacing: -.02em; }
+.capacity { color: var(--text); font-size: 16px; line-height: 1; }
+.capacity small { color: var(--muted); font-size: 9px; font-weight: 600; }
+
+.decision-log { display: grid; gap: 3px; margin-top: 8px; }
+
+.decision-entry {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 6px;
+  align-items: start;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.decision-entry time { padding-top: 1px; color: var(--dim); font-size: 8px; font-variant-numeric: tabular-nums; }
+.decision-entry p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.35; }
+.decision-entry p strong { color: var(--text); }
+.decision-entry .log-ai { color: var(--text); }
+.decision-entry .log-high { color: var(--high); }
+.decision-entry .log-medium { color: var(--medium); }
+.decision-entry .log-low { color: var(--low); }
+
+.allocation-rows { display: grid; gap: 8px; margin-top: 10px; }
+
+.allocation-row {
+  display: grid;
+  grid-template-columns: 28px minmax(60px, 1fr) 52px;
+  align-items: center;
+  gap: 8px;
+}
+
+.allocation-row > span { font-size: 9px; font-weight: 800; letter-spacing: .06em; }
+.allocation-row > div { height: 5px; overflow: hidden; border-radius: 99px; background: var(--canvas); }
+.allocation-row i { display: block; width: 0; height: 100%; border-radius: inherit; transition: width .5s ease; }
+.allocation-row strong { color: var(--text); font-size: 9px; text-align: right; white-space: nowrap; }
+.allocation-row--high > span { color: var(--high); }
+.allocation-row--medium > span { color: var(--medium); }
+.allocation-row--low > span { color: var(--low); }
+.allocation-row--high i { background: var(--high); }
+.allocation-row--medium i { background: var(--medium); }
+.allocation-row--low i { background: var(--low); }
+
+.scenario-bar {
+  gap: 10px;
+  padding: 10px 12px;
+  flex-wrap: wrap;
+}
+
+.scenario-bar > div:first-child { min-width: 80px; }
+.scenario-bar .eyebrow { margin-bottom: 1px; font-size: 8px; }
+.scenario-bar > div:first-child strong { font-size: 11px; }
+.scenario-actions { flex-wrap: wrap; gap: 4px; }
+.scenario-button { min-height: 26px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--canvas); font-size: 9px; }
+.scenario-button.is-active { color: var(--canvas); border-color: var(--text); background: var(--text); }
+.scenario-description { flex: 1; min-width: 100px; margin: 0; color: var(--muted); font-size: 9px; line-height: 1.35; }
+
+.flying-card {
+  position: fixed !important;
+  z-index: 1000;
+  margin: 0 !important;
+  pointer-events: none;
+  transform-origin: top left;
+  transition: transform .65s cubic-bezier(.22, .9, .25, 1), opacity .6s ease;
+}
+
+.flying-card .analysis-panel,
+.flying-card .route-preview { display: none; }
+
+.flow-arrow-hint {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .bottom-grid { grid-template-columns: 1fr 1fr; }
+  .scenario-bar { grid-column: 1 / -1; }
+  .app-shell[data-mode="ai"] .traffic-board {
+    grid-template-columns: minmax(130px, .65fr) minmax(180px, .85fr) minmax(0, 2fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .metrics { grid-template-columns: repeat(2, 1fr); }
+  .metric--load { grid-column: 1 / -1; }
+  .app-shell[data-mode="ai"] .traffic-board,
+  .app-shell[data-mode="off"] .traffic-board { grid-template-columns: 1fr; }
+  .traffic-board { overflow-y: auto; }
+  .app-shell { height: auto; min-height: 100vh; overflow: auto; }
+  body { overflow: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+  </style>
+</head>
+<body>
+  <div class="app-shell" id="app" data-mode="ai">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div>
+          <p class="eyebrow">ネットワークインテリジェンスコンソール</p>
+          <h1>Smart Traffic <em>AI</em></h1>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="live-status" aria-label="システム状態">
+          <span class="live-dot"></span>
+          <span>システム稼働中</span>
+        </div>
+        <div class="mode-switch" role="group" aria-label="AIモード">
+          <button class="mode-button" id="mode-off" type="button" onclick="setMode('off')">AI OFF</button>
+          <button class="mode-button is-active" id="mode-ai" type="button" onclick="setMode('ai')">AI ON</button>
+        </div>
+        <button class="replay-button" type="button" onclick="restartDemo()">
+          <span aria-hidden="true">↻</span> デモ再生
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="metrics" aria-label="ネットワーク状態">
+        <article class="metric metric--load">
+          <div class="load-ring" aria-hidden="true">
+            <svg viewBox="0 0 36 36" class="load-ring__svg">
+              <circle class="load-ring__track" cx="18" cy="18" r="15.5"></circle>
+              <circle class="load-ring__fill" id="load-ring-fill" cx="18" cy="18" r="15.5"></circle>
+            </svg>
+            <span id="network-load">0%</span>
+          </div>
+          <div>
+            <p>ネットワーク負荷</p>
+            <strong id="network-load-label">キャリブレーション中</strong>
+            <small id="congestion-note">AIがすべてのフローを監視中</small>
+          </div>
+        </article>
+        <article class="metric">
+          <p>アクティブトラフィック</p>
+          <strong id="traffic-total">0</strong>
+          <small>独立フローを検出</small>
+        </article>
+        <article class="metric">
+          <p>保護フロー</p>
+          <strong id="protected-total">0</strong>
+          <small>重要トラフィックを保証</small>
+        </article>
+        <article class="metric metric--decision">
+          <p>AI判断</p>
+          <strong id="decision-state">スキャン中</strong>
+          <small id="decision-detail">トラフィックテレメトリ待機中</small>
+        </article>
+      </section>
+
+      <section class="traffic-board" aria-label="AIトラフィック仕分けワークスペース">
+        <aside class="incoming-panel" id="incoming-panel" aria-label="未仕分けトラフィック待機">
+          <header class="panel-header">
+            <div>
+              <p class="eyebrow">待機エリア</p>
+              <h2>未仕分けトラフィック</h2>
+            </div>
+            <span class="panel-badge" id="incoming-count">0 件</span>
+          </header>
+          <p class="panel-hint">すべてのフローがここに集まり、順番にAIへ送られます</p>
+          <div class="incoming-cards" id="incoming-cards"></div>
+        </aside>
+
+        <aside class="sorting-panel">
+          <div class="panel-kicker"><span class="scanner-dot"></span> リアルタイムエンジン</div>
+          <div class="sorting-heading">
+            <div>
+              <p class="eyebrow">AIトラフィック仕分け</p>
+              <h2 id="sorting-title">新規トラフィック検出</h2>
+            </div>
+            <span class="sorting-state" id="sorting-state">待機中</span>
+          </div>
+
+          <div class="sorting-stage" id="sorting-stage" aria-live="polite"></div>
+
+          <div class="sorting-footer">
+            <div class="sort-progress" aria-label="仕分け進捗">
+              <span>ルーティング済み</span>
+              <strong id="sorting-progress">0 / 0</strong>
+            </div>
+            <div class="sort-progress-bar"><span id="sorting-progress-bar"></span></div>
+            <p id="sorting-caption">各フローはレーン割り当て前に検査されます。</p>
+          </div>
+        </aside>
+
+        <section class="lane-area" id="lane-area" aria-label="トラフィック優先レーン">
+          <div class="lanes-grid" id="lanes-grid">
+            <section class="priority-lane priority-lane--high" aria-labelledby="high-lane-title">
+              <header class="lane-header">
+                <div>
+                  <p>高</p>
+                  <h2 id="high-lane-title">重要トラフィック</h2>
+                </div>
+                <div class="lane-summary"><strong id="high-count">0 件</strong><span id="high-bandwidth">0 Mbps</span></div>
+              </header>
+              <div class="lane-hint" id="high-lane-hint">AI保護 · 低遅延優先</div>
+              <div class="lane-throughput" id="lane-throughput-high" aria-label="高優先度レーン帯域">
+                <div class="lane-throughput__head">
+                  <span class="lane-throughput__label">帯域 (Mbps)</span>
+                  <strong class="lane-throughput__value" id="high-throughput-value">0.0 / 0.0</strong>
+                </div>
+                <div class="lane-throughput__chart" aria-hidden="true">
+                  <svg viewBox="0 0 120 36" preserveAspectRatio="none" class="lane-throughput__svg">
+                    <line class="lane-throughput__grid" x1="0" y1="9" x2="120" y2="9"></line>
+                    <line class="lane-throughput__grid" x1="0" y1="18" x2="120" y2="18"></line>
+                    <line class="lane-throughput__grid" x1="0" y1="27" x2="120" y2="27"></line>
+                    <polyline class="lane-throughput__line lane-throughput__line--demand" id="high-throughput-demand-line"></polyline>
+                    <polyline class="lane-throughput__line lane-throughput__line--allocated" id="high-throughput-allocated-line"></polyline>
+                    <circle class="lane-throughput__dot lane-throughput__dot--demand" id="high-throughput-demand-dot" r="1.6"></circle>
+                    <circle class="lane-throughput__dot lane-throughput__dot--allocated" id="high-throughput-allocated-dot" r="1.8"></circle>
+                  </svg>
+                </div>
+                <div class="lane-throughput__legend">
+                  <span><i class="lane-throughput__swatch lane-throughput__swatch--allocated"></i>確保</span>
+                  <span><i class="lane-throughput__swatch lane-throughput__swatch--demand"></i>需要</span>
+                </div>
+                <div class="lane-throughput__meta">
+                  <span class="lane-throughput__latency" id="high-throughput-latency">遅延 — ms</span>
+                  <span class="lane-throughput__note" id="high-throughput-note"></span>
+                </div>
+              </div>
+              <div class="lane-cards" id="lane-high"></div>
+            </section>
+
+            <section class="priority-lane priority-lane--medium" aria-labelledby="medium-lane-title">
+              <header class="lane-header">
+                <div>
+                  <p>中</p>
+                  <h2 id="medium-lane-title">通常トラフィック</h2>
+                </div>
+                <div class="lane-summary"><strong id="medium-count">0 件</strong><span id="medium-bandwidth">0 Mbps</span></div>
+              </header>
+              <div class="lane-hint" id="medium-lane-hint">バランス配分 · 適応型</div>
+              <div class="lane-throughput" id="lane-throughput-medium" aria-label="中優先度レーン帯域">
+                <div class="lane-throughput__head">
+                  <span class="lane-throughput__label">帯域 (Mbps)</span>
+                  <strong class="lane-throughput__value" id="medium-throughput-value">0.0 / 0.0</strong>
+                </div>
+                <div class="lane-throughput__chart" aria-hidden="true">
+                  <svg viewBox="0 0 120 36" preserveAspectRatio="none" class="lane-throughput__svg">
+                    <line class="lane-throughput__grid" x1="0" y1="9" x2="120" y2="9"></line>
+                    <line class="lane-throughput__grid" x1="0" y1="18" x2="120" y2="18"></line>
+                    <line class="lane-throughput__grid" x1="0" y1="27" x2="120" y2="27"></line>
+                    <polyline class="lane-throughput__line lane-throughput__line--demand" id="medium-throughput-demand-line"></polyline>
+                    <polyline class="lane-throughput__line lane-throughput__line--allocated" id="medium-throughput-allocated-line"></polyline>
+                    <circle class="lane-throughput__dot lane-throughput__dot--demand" id="medium-throughput-demand-dot" r="1.6"></circle>
+                    <circle class="lane-throughput__dot lane-throughput__dot--allocated" id="medium-throughput-allocated-dot" r="1.8"></circle>
+                  </svg>
+                </div>
+                <div class="lane-throughput__legend">
+                  <span><i class="lane-throughput__swatch lane-throughput__swatch--allocated"></i>確保</span>
+                  <span><i class="lane-throughput__swatch lane-throughput__swatch--demand"></i>需要</span>
+                </div>
+                <div class="lane-throughput__meta">
+                  <span class="lane-throughput__latency" id="medium-throughput-latency">遅延 — ms</span>
+                  <span class="lane-throughput__note" id="medium-throughput-note"></span>
+                </div>
+              </div>
+              <div class="lane-cards" id="lane-medium"></div>
+            </section>
+
+            <section class="priority-lane priority-lane--low" aria-labelledby="low-lane-title">
+              <header class="lane-header">
+                <div>
+                  <p>低</p>
+                  <h2 id="low-lane-title">バックグラウンド</h2>
+                </div>
+                <div class="lane-summary"><strong id="low-count">0 件</strong><span id="low-bandwidth">0 Mbps</span></div>
+              </header>
+              <div class="lane-hint" id="low-lane-hint">ネットワーク混雑時は後回し</div>
+              <div class="lane-throughput" id="lane-throughput-low" aria-label="低優先度レーン帯域">
+                <div class="lane-throughput__head">
+                  <span class="lane-throughput__label">帯域 (Mbps)</span>
+                  <strong class="lane-throughput__value" id="low-throughput-value">0.0 / 0.0</strong>
+                </div>
+                <div class="lane-throughput__chart" aria-hidden="true">
+                  <svg viewBox="0 0 120 36" preserveAspectRatio="none" class="lane-throughput__svg">
+                    <line class="lane-throughput__grid" x1="0" y1="9" x2="120" y2="9"></line>
+                    <line class="lane-throughput__grid" x1="0" y1="18" x2="120" y2="18"></line>
+                    <line class="lane-throughput__grid" x1="0" y1="27" x2="120" y2="27"></line>
+                    <polyline class="lane-throughput__line lane-throughput__line--demand" id="low-throughput-demand-line"></polyline>
+                    <polyline class="lane-throughput__line lane-throughput__line--allocated" id="low-throughput-allocated-line"></polyline>
+                    <circle class="lane-throughput__dot lane-throughput__dot--demand" id="low-throughput-demand-dot" r="1.6"></circle>
+                    <circle class="lane-throughput__dot lane-throughput__dot--allocated" id="low-throughput-allocated-dot" r="1.8"></circle>
+                  </svg>
+                </div>
+                <div class="lane-throughput__legend">
+                  <span><i class="lane-throughput__swatch lane-throughput__swatch--allocated"></i>確保</span>
+                  <span><i class="lane-throughput__swatch lane-throughput__swatch--demand"></i>需要</span>
+                </div>
+                <div class="lane-throughput__meta">
+                  <span class="lane-throughput__latency" id="low-throughput-latency">遅延 — ms</span>
+                  <span class="lane-throughput__note" id="low-throughput-note"></span>
+                </div>
+              </div>
+              <div class="lane-cards" id="lane-low"></div>
+            </section>
+          </div>
+
+          <section class="unmanaged-lane" id="unmanaged-lane" aria-labelledby="unmanaged-title">
+            <header class="lane-header">
+              <div>
+                <p>AI OFF</p>
+                <h2 id="unmanaged-title">未管理トラフィック</h2>
+              </div>
+              <div class="lane-summary"><strong id="unmanaged-count">0 件</strong><span id="unmanaged-bandwidth">0 Mbps</span></div>
+            </header>
+            <p class="unmanaged-message">AI OFF — トラフィックは仕分けされず帯域を奪い合います。🚨重要通信に致命的な遅延が発生しています！</p>
+            <div class="lane-cards lane-cards--unmanaged" id="unmanaged-cards"></div>
+          </section>
+        </section>
+      </section>
+
+      <section class="bottom-grid">
+        <article class="decision-stream">
+          <header class="section-header">
+            <div>
+              <p class="eyebrow">ライブ解説</p>
+              <h2>AI判断ストリーム</h2>
+            </div>
+            <span class="stream-label" id="stream-label">ライブ</span>
+          </header>
+          <div class="decision-log" id="decision-log" aria-live="polite"></div>
+        </article>
+
+        <article class="allocation-card">
+          <header class="section-header">
+            <div>
+              <p class="eyebrow">動的制御</p>
+              <h2>帯域幅配分</h2>
+            </div>
+            <strong class="capacity">100 <small>Mbps</small></strong>
+          </header>
+          <div class="allocation-rows">
+            <div class="allocation-row allocation-row--high"><span>高</span><div><i id="allocation-high"></i></div><strong id="allocation-high-value">0 Mbps</strong></div>
+            <div class="allocation-row allocation-row--medium"><span>中</span><div><i id="allocation-medium"></i></div><strong id="allocation-medium-value">0 Mbps</strong></div>
+            <div class="allocation-row allocation-row--low"><span>低</span><div><i id="allocation-low"></i></div><strong id="allocation-low-value">0 Mbps</strong></div>
+          </div>
+        </article>
+
+        <section class="scenario-bar" aria-label="デモシナリオ">
+          <div>
+            <p class="eyebrow">シミュレーション</p>
+            <strong id="scenario-name">平日（授業日）</strong>
+          </div>
+          <div class="scenario-actions">
+            <button class="scenario-button is-active" data-scenario="normal" type="button" onclick="switchScenario('normal')">平日</button>
+            <button class="scenario-button" data-scenario="class" type="button" onclick="switchScenario('class')">授業</button>
+            <button class="scenario-button" data-scenario="congestion" type="button" onclick="switchScenario('congestion')">混雑</button>
+            <button class="scenario-button" data-scenario="emergency" type="button" onclick="switchScenario('emergency')">緊急</button>
+          </div>
+          <p class="scenario-description" id="scenario-description">AI仕分けデモが自動的に開始されます。</p>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <script>
+const TOTAL_BANDWIDTH = 100;
+const TICK_INTERVAL = 1600;
+const LOAD_RING_CIRCUMFERENCE = 97.4;
+const LANE_HISTORY_LENGTH = 24;
+const CHART_WIDTH = 120;
+const CHART_HEIGHT = 36;
+
+const PRIORITY_LABELS = { HIGH: '高', MEDIUM: '中', LOW: '低' };
+
+const STATUS_LABELS = {
+  STABLE: '安定',
+  PROTECTED: '保護中',
+  THROTTLED: '制限中',
+  LIMITED: '制限あり',
+  UNMANAGED: '未管理',
+  UNSORTED: '未仕分け',
+};
+
+const TRAFFIC_DEFS = {
+  'online-class': {
+    name: 'オンライン授業', score: 95, bandwidth: 17.8, latency: 32, confidence: 98,
+    reasons: ['リアルタイム通信を検出', '低遅延が必要', '教育的重要性: 高'],
+  },
+  'online-meeting': {
+    name: 'オンライン会議', score: 88, bandwidth: 12.4, latency: 28, confidence: 96,
+    reasons: ['ライブ音声・映像セッション', '低遅延が必要', '管理的重要性: 高'],
+  },
+  'school-admin': {
+    name: '学校管理システム', score: 76, bandwidth: 6.2, latency: 44, confidence: 92,
+    reasons: ['機関管理システム', '双方向リクエストパターン', '運用重要性: 高'],
+  },
+  'google-classroom': {
+    name: 'Google Classroom', score: 66, bandwidth: 9.4, latency: 56, confidence: 94,
+    reasons: ['教育プラットフォームを検出', 'セッション継続を優先', '教育的重要性: 中'],
+  },
+  youtube: {
+    name: 'YouTube', score: 61, bandwidth: 18.0, latency: 78, confidence: 91,
+    reasons: ['動画ストリーミングパターンを検出', 'バッファリング許容', '双方向重要性: 中'],
+  },
+  'web-browsing': {
+    name: 'Web閲覧', score: 45, bandwidth: 5.5, latency: 90, confidence: 84,
+    reasons: ['一般Webリクエストを検出', '混在する双方向コンテンツ', '遅延許容度: 中'],
+  },
+  'windows-update': {
+    name: 'Windows Update', score: 18, bandwidth: 2.0, latency: 180, confidence: 99,
+    reasons: ['バックグラウンド更新サービス', '転送を後回し可能', 'ネットワーク重要性: 低'],
+  },
+  'cloud-backup': {
+    name: 'クラウドバックアップ', score: 8, bandwidth: 4.0, latency: 220, confidence: 97,
+    reasons: ['バックグラウンド同期', '転送を後回し可能', 'ネットワーク重要性: 低'],
+  },
+  'large-file-download': {
+    name: '大容量ファイルダウンロード', score: 25, bandwidth: 6.5, latency: 200, confidence: 92,
+    reasons: ['一括データ転送を検出', 'リアルタイム要件なし', 'ネットワーク重要性: 低'],
+  },
+};
+
+const BASE_ORDER = [
+  'online-class', 'youtube', 'windows-update', 'online-meeting', 'school-admin',
+  'google-classroom', 'web-browsing', 'cloud-backup', 'large-file-download',
+];
+
+const SCENARIOS = {
+  normal: {
+    name: '平日（授業日）',
+    description: 'AI仕分けデモが自動的に開始されます。',
+    load: 42,
+    active: BASE_ORDER,
+    order: BASE_ORDER,
+    scoreOffset: {},
+    demand: {},
+  },
+  class: {
+    name: 'オンライン授業',
+    description: 'ライブ授業で需要が増加。AIはリアルタイム教育フローを最優先で保護します。',
+    load: 68,
+    active: BASE_ORDER,
+    order: ['online-class', 'online-meeting', 'youtube', 'google-classroom', 'windows-update', 'school-admin', 'web-browsing', 'cloud-backup', 'large-file-download'],
+    scoreOffset: { 'online-class': 2, 'online-meeting': 2, 'google-classroom': 3 },
+    demand: { 'online-class': 1.34, 'online-meeting': 1.2, 'google-classroom': 1.28, youtube: 1.12 },
+  },
+  congestion: {
+    name: '混雑',
+    description: 'ネットワーク混雑 92% — AIがスコアを再評価し、バックグラウンド転送を制限します。',
+    load: 92,
+    active: BASE_ORDER,
+    order: ['online-class', 'youtube', 'windows-update', 'online-meeting', 'google-classroom', 'school-admin', 'web-browsing', 'cloud-backup', 'large-file-download'],
+    scoreOffset: { youtube: -7, 'web-browsing': -4, 'windows-update': -3, 'cloud-backup': -2, 'online-class': 1 },
+    demand: { 'online-class': 1.22, 'online-meeting': 1.16, youtube: 1.48, 'web-browsing': 1.42, 'windows-update': 1.5, 'cloud-backup': 1.45, 'large-file-download': 1.38 },
+  },
+  emergency: {
+    name: '緊急時',
+    description: '重要通信を保護し、非必須トラフィックを積極的に後回しにします。',
+    load: 96,
+    active: BASE_ORDER,
+    order: ['online-class', 'online-meeting', 'school-admin', 'youtube', 'windows-update', 'google-classroom', 'web-browsing', 'cloud-backup', 'large-file-download'],
+    scoreOffset: { 'online-class': 3, 'online-meeting': 4, 'school-admin': 6, youtube: -10, 'web-browsing': -7 },
+    demand: { 'online-class': 1.42, 'online-meeting': 1.35, 'school-admin': 1.23, youtube: 1.58, 'windows-update': 1.5, 'cloud-backup': 1.6, 'large-file-download': 1.55 },
+  },
+};
+
+const state = {
+  mode: 'ai',
+  scenario: 'normal',
+  traffic: [],
+  sortedIds: new Set(),
+  queue: [],
+  sortingId: null,
+  sortStage: 'idle',
+  targetLoad: SCENARIOS.normal.load,
+  networkLoad: 0,
+  allocation: { HIGH: 0, MEDIUM: 0, LOW: 0 },
+  laneStats: [],
+  laneHistory: createLaneHistory(),
+  logs: [],
+  sortTimers: [],
+  timer: null,
+  tick: 0,
+  isAnimating: false,
+};
+
+function createLaneHistory() {
+  return {
+    HIGH: { allocated: [], demand: [] },
+    MEDIUM: { allocated: [], demand: [] },
+    LOW: { allocated: [], demand: [] },
+  };
+}
+
+function resetLaneHistory() {
+  state.laneHistory = createLaneHistory();
+}
+
+function pushLaneHistory(stats) {
+  stats.forEach(({ priority, allocated, demand }) => {
+    const history = state.laneHistory[priority];
+    history.allocated.push(allocated);
+    history.demand.push(demand);
+    if (history.allocated.length > LANE_HISTORY_LENGTH) history.allocated.shift();
+    if (history.demand.length > LANE_HISTORY_LENGTH) history.demand.shift();
+  });
+}
+
+function chartPoint(value, index, count, maxY) {
+  const x = count <= 1 ? CHART_WIDTH : (index / (count - 1)) * CHART_WIDTH;
+  const y = CHART_HEIGHT - (clamp(value, 0, maxY) / maxY) * CHART_HEIGHT;
+  return { x, y };
+}
+
+function buildLinePath(values, maxY) {
+  if (!values.length) return '';
+  return values.map((value, index) => {
+    const { x, y } = chartPoint(value, index, values.length, maxY);
+    return `${index === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(' ');
+}
+
+function buildLinePoints(values, maxY) {
+  if (!values.length) return '';
+  return values.map((value, index) => {
+    const { x, y } = chartPoint(value, index, values.length, maxY);
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(' ');
+}
+
+function latestChartPoint(values, maxY) {
+  if (!values.length) return { x: 0, y: CHART_HEIGHT };
+  return chartPoint(values[values.length - 1], values.length - 1, values.length, maxY);
+}
+
+function laneChartMaxY(priority) {
+  const history = state.laneHistory[priority];
+  const values = [...history.allocated, ...history.demand, TOTAL_BANDWIDTH * 0.25];
+  return Math.max(TOTAL_BANDWIDTH * 0.5, ...values, 1);
+}
+
+function priorityFor(score) {
+  if (score >= 70) return 'HIGH';
+  if (score >= 40) return 'MEDIUM';
+  return 'LOW';
+}
+
+function priorityClass(priority) { return priority.toLowerCase(); }
+
+function priorityLabel(priority) {
+  return PRIORITY_LABELS[priority] || priority;
+}
+
+function statusLabel(status) {
+  return STATUS_LABELS[status] || status;
+}
+
+function pendingFlows() {
+  return state.traffic.filter((flow) => !state.sortedIds.has(flow.id) && flow.id !== state.sortingId);
+}
+
+function trafficForScenario(id, scenario) {
+  const definition = TRAFFIC_DEFS[id];
+  const score = clamp(definition.score + (scenario.scoreOffset[id] || 0), 1, 99);
+  const requestedBandwidth = round1(definition.bandwidth * (scenario.demand[id] || 1));
+  return {
+    id,
+    name: definition.name,
+    score,
+    priority: priorityFor(score),
+    requestedBandwidth,
+    allocatedBandwidth: requestedBandwidth,
+    latency: definition.latency,
+    confidence: definition.confidence,
+    reasons: definition.reasons,
+    status: 'STABLE',
+  };
+}
+
+function applyScenario(id, { replay = true } = {}) {
+  const scenario = SCENARIOS[id];
+  if (!scenario) return;
+
+  clearSortingTimers();
+  state.scenario = id;
+  state.targetLoad = scenario.load;
+  state.traffic = scenario.active.map((trafficId) => trafficForScenario(trafficId, scenario));
+  state.sortedIds = new Set();
+  state.queue = scenario.order.filter((trafficId) => state.traffic.some((traffic) => traffic.id === trafficId));
+  state.sortingId = null;
+  state.sortStage = 'idle';
+  resetLaneHistory();
+  allocateBandwidth();
+
+  addLog(`シナリオを「${scenario.name}」に変更しました。`, 'ai');
+  if (id === 'congestion') addLog('ネットワーク混雑 92% — すべてのフローを再評価中。', 'medium');
+  if (id === 'emergency') addLog('緊急ポリシー有効 — 重要フローを保護中。', 'high');
+
+  renderAll();
+  
+}
+
+function allocateBandwidth() {
+  const tiers = { HIGH: [], MEDIUM: [], LOW: [] };
+  state.traffic.forEach((traffic) => tiers[traffic.priority].push(traffic));
+
+  if (state.mode === 'off') {
+    state.traffic.forEach((traffic) => {
+      traffic.allocatedBandwidth = traffic.requestedBandwidth;
+      traffic.status = 'UNMANAGED';
+    });
+    state.allocation = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+    state.laneStats = computeLaneStats();
+    pushLaneHistory(state.laneStats);
+    return;
+  }
+
+  const demand = {
+    HIGH: sum(tiers.HIGH, 'requestedBandwidth'),
+    MEDIUM: sum(tiers.MEDIUM, 'requestedBandwidth'),
+    LOW: sum(tiers.LOW, 'requestedBandwidth'),
+  };
+  const heavyLoad = state.networkLoad >= 70 || state.targetLoad >= 70;
+  const severeLoad = state.networkLoad >= 85 || state.targetLoad >= 85;
+  let remaining = TOTAL_BANDWIDTH;
+
+  const highAllocation = Math.min(demand.HIGH, remaining);
+  remaining -= highAllocation;
+  const mediumAllocation = Math.min(demand.MEDIUM * (severeLoad ? .72 : heavyLoad ? .9 : 1), remaining);
+  remaining -= mediumAllocation;
+  const lowAllocation = Math.min(demand.LOW * (severeLoad ? .2 : heavyLoad ? .52 : 1), remaining);
+
+  state.allocation = {
+    HIGH: round1(highAllocation),
+    MEDIUM: round1(mediumAllocation),
+    LOW: round1(lowAllocation),
+  };
+
+  distribute(tiers.HIGH, highAllocation, demand.HIGH);
+  distribute(tiers.MEDIUM, mediumAllocation, demand.MEDIUM);
+  distribute(tiers.LOW, lowAllocation, demand.LOW);
+
+  state.traffic.forEach((traffic) => {
+    const ratio = traffic.requestedBandwidth ? traffic.allocatedBandwidth / traffic.requestedBandwidth : 1;
+    if (traffic.priority === 'HIGH') traffic.status = 'PROTECTED';
+    else if (traffic.priority === 'LOW') traffic.status = 'THROTTLED';
+    else traffic.status = ratio < .85 ? 'LIMITED' : 'STABLE';
+  });
+
+  state.laneStats = computeLaneStats();
+  pushLaneHistory(state.laneStats);
+}
+
+function distribute(traffic, allocation, demand) {
+  if (!demand) return;
+  traffic.forEach((flow) => {
+    flow.allocatedBandwidth = round1(allocation * (flow.requestedBandwidth / demand));
+  });
+}
+
+function computeLaneStats() {
+  const tiers = { HIGH: [], MEDIUM: [], LOW: [] };
+  state.traffic.forEach((traffic) => tiers[traffic.priority].push(traffic));
+
+  const demands = {
+    HIGH: sum(tiers.HIGH, 'requestedBandwidth'),
+    MEDIUM: sum(tiers.MEDIUM, 'requestedBandwidth'),
+    LOW: sum(tiers.LOW, 'requestedBandwidth'),
+  };
+
+  if (state.mode === 'off') {
+    const totalDemand = demands.HIGH + demands.MEDIUM + demands.LOW;
+    const loadPenalty = 1 - (state.networkLoad / 100) * 0.55;
+    const available = TOTAL_BANDWIDTH * loadPenalty;
+    const scale = totalDemand > available ? available / totalDemand : 1;
+
+    return ['HIGH', 'MEDIUM', 'LOW'].map((priority) => {
+      const demand = demands[priority];
+      const allocated = round1(demand * scale);
+      const ratio = demand ? allocated / demand : 1;
+      const latency = estimateLaneLatency(tiers[priority], ratio, priority);
+      const isCritical = priority === 'HIGH' && demand > 0 && (ratio < 0.9 || latency >= 65);
+      const isWarning = priority === 'MEDIUM' && demand > 0 && (ratio < 0.78 || latency >= 95);
+      return { priority, demand, allocated, ratio, latency, isCritical, isWarning, isHealthy: false };
+    });
+  }
+
+  return ['HIGH', 'MEDIUM', 'LOW'].map((priority) => {
+    const demand = demands[priority];
+    const allocated = state.allocation[priority];
+    const ratio = demand ? Math.min(1, allocated / demand) : 1;
+    const latency = estimateLaneLatency(tiers[priority], ratio, priority);
+    const isHealthy = priority === 'HIGH' && demand > 0 && ratio >= 0.92;
+    return { priority, demand, allocated, ratio, latency, isCritical: false, isWarning: false, isHealthy };
+  });
+}
+
+function estimateLaneLatency(items, ratio, priority) {
+  if (!items.length) return 0;
+  const base = items.reduce((total, flow) => total + flow.latency, 0) / items.length;
+  if (state.mode === 'ai') {
+    if (priority === 'HIGH' && ratio >= 0.92) return Math.round(base);
+    const factor = 1 / Math.max(ratio, 0.2);
+    return Math.round(base * factor);
+  } else {
+    // AI OFF -> massive latency penalty
+    const factor = 1 / Math.max(ratio, 0.05);
+    let latency = Math.round(base * factor * 2.0);
+    if (ratio < 0.8) latency += 500;
+    if (ratio < 0.5) latency += 2500;
+    if (ratio < 0.3) latency += 5000;
+    return latency;
+  }
+}
+
+function simulationTick() {
+  state.tick += 1;
+  const target = state.targetLoad;
+  const drift = (target - state.networkLoad) * .35;
+  const jitter = state.networkLoad && Math.abs(target - state.networkLoad) < 1 ? ((state.tick % 3) - 1) * (target >= 80 ? 1 : .6) : 0;
+  state.networkLoad = clamp(round1(state.networkLoad + drift + jitter), 0, 99);
+  allocateBandwidth();
+  renderAll();
+
+  if (state.mode === 'ai' && state.sortingId === null && state.queue.length === 0 && state.tick % 5 === 0) {
+    const protectedCount = state.traffic.filter((traffic) => traffic.priority === 'HIGH').length;
+    addLog(`高優先度フロー ${protectedCount} 件が保護されています。`, 'high');
+    renderDecisionLog();
+  }
+}
+
+function setMode(mode) {
+  if (mode !== 'ai' && mode !== 'off') return;
+  if (state.mode === mode) return;
+
+  clearSortingTimers();
+  state.mode = mode;
+  state.sortingId = null;
+  state.sortStage = 'idle';
+  state.sortedIds = new Set();
+  state.queue = mode === 'ai' ? getScenarioOrder() : [];
+  resetLaneHistory();
+  allocateBandwidth();
+
+  if (mode === 'off') {
+    addLog('AI OFF — すべてのトラフィックが未管理・未仕分けになりました。', 'ai');
+    const highStat = computeLaneStats().find((stat) => stat.priority === 'HIGH');
+    if (highStat?.isCritical) addLog('高負荷レーンが帯域不足 — 重要通信の遅延リスク', 'high');
+  } else addLog('AI ON — 待機エリアのトラフィックを順番に仕分けします。', 'ai');
+
+  renderAll();
+  
+}
+
+function restartDemo() {
+  if (state.mode === 'off') {
+    setMode('ai');
+    return;
+  }
+  clearSortingTimers();
+  state.sortedIds = new Set();
+  state.queue = getScenarioOrder();
+  state.sortingId = null;
+  state.sortStage = 'idle';
+  resetLaneHistory();
+  allocateBandwidth();
+  addLog('デモを再生 — すべてのカードを待機エリアに戻しました。', 'ai');
+  renderAll();
+  
+}
+
+function switchScenario(id) {
+  if (!SCENARIOS[id]) return;
+  applyScenario(id, { replay: state.mode === 'ai' });
+}
+
+function getScenarioOrder() {
+  const scenario = SCENARIOS[state.scenario];
+  return scenario.order.filter((id) => state.traffic.some((traffic) => traffic.id === id));
+}
+
+
+document.getElementById('incoming-cards').addEventListener('click', (e) => {
+  if (state.mode !== 'ai' || state.sortingId !== null || state.isAnimating) return;
+  const card = e.target.closest('.traffic-card');
+  if (!card) return;
+  const id = card.dataset.trafficId;
+  
+  if (!state.sortedIds.has(id)) {
+    startManualSort(id);
+  }
+});
+
+function startManualSort(id) {
+  if (state.mode !== 'ai' || state.sortingId) return;
+  
+  // Remove from queue if it exists
+  state.queue = state.queue.filter(qId => qId !== id);
+
+  const traffic = flowById(id);
+  if (!traffic) return;
+
+  const source = document.querySelector(`#incoming-cards [data-traffic-id="${id}"]`);
+  const stage = document.getElementById('sorting-stage');
+
+  if (source && stage) {
+    animateCardBetween(source, stage, () => {
+      state.sortingId = id;
+      state.sortStage = 'detected';
+      addLog(`${traffic.name} を手動でAI解析へ送りました。`, 'ai');
+      renderAll();
+      continueSortAnalysis(id);
+    });
+  }
+}
+
+function startNextSort() {
+  if (state.mode !== 'ai' || state.sortingId || state.queue.length === 0) {
+    renderAll();
+    return;
+  }
+
+  const id = state.queue[0];
+  const traffic = flowById(id);
+  if (!traffic) {
+    state.queue.shift();
+    startNextSort();
+    return;
+  }
+
+  const source = document.querySelector(`#incoming-cards [data-traffic-id="${id}"]`);
+  const stage = document.getElementById('sorting-stage');
+
+  if (source && stage) {
+    state.queue.shift();
+    animateCardBetween(source, stage, () => {
+      state.sortingId = id;
+      state.sortStage = 'detected';
+      addLog(`${traffic.name} を待機エリアからAI解析へ送りました。`, 'ai');
+      renderAll();
+      continueSortAnalysis(id);
+    });
+    return;
+  }
+
+  state.queue.shift();
+  state.sortingId = id;
+  state.sortStage = 'detected';
+  addLog(`${traffic.name} を検出 — 検査を開始しました。`, 'ai');
+  renderAll();
+  continueSortAnalysis(id);
+}
+
+function continueSortAnalysis(id) {
+  scheduleSort(() => {
+    if (!isCurrentSort(id)) return;
+    state.sortStage = 'analyzing';
+    const traffic = flowById(id);
+    if (traffic) addLog(`${traffic.name}: ${traffic.reasons[0]}`, 'ai');
+    renderAll();
+
+    scheduleSort(() => {
+      if (!isCurrentSort(id)) return;
+      state.sortStage = 'assigned';
+      const flow = flowById(id);
+      if (flow) addLog(`${flow.name} を${priorityLabel(flow.priority)}優先度に割り当て（スコア ${flow.score}）。`, priorityClass(flow.priority));
+      renderAll();
+
+      scheduleSort(() => {
+        if (!isCurrentSort(id)) return;
+        routeCurrentTraffic(id);
+      }, 850);
+    }, 900);
+  }, 760);
+}
+
+function routeCurrentTraffic(id) {
+  const flow = flowById(id);
+  if (!flow || !isCurrentSort(id)) return;
+
+  const source = document.querySelector('#sorting-stage .traffic-card');
+  const sourceRect = source ? source.getBoundingClientRect() : null;
+  state.sortedIds.add(id);
+  state.sortingId = null;
+  state.sortStage = 'idle';
+  renderAll();
+
+  const destination = document.querySelector(`#lane-${priorityClass(flow.priority)} [data-traffic-id="${id}"]`);
+  const routeNext = () => {};
+  if (source && sourceRect && destination) animateCardToLane(source, sourceRect, destination, routeNext);
+  else routeNext();
+}
+
+function animateCardBetween(source, destinationContainer, onComplete) {
+  const sourceRect = source.getBoundingClientRect();
+  const destRect = destinationContainer.getBoundingClientRect();
+  const clone = source.cloneNode(true);
+  clone.classList.add('flying-card');
+  clone.style.top = `${sourceRect.top}px`;
+  clone.style.left = `${sourceRect.left}px`;
+  clone.style.width = `${sourceRect.width}px`;
+  clone.style.height = `${sourceRect.height}px`;
+  document.body.appendChild(clone);
+  source.style.opacity = '0';
+  state.isAnimating = true;
+
+  requestAnimationFrame(() => {
+    const translateX = destRect.left + destRect.width / 2 - sourceRect.left - sourceRect.width / 2;
+    const translateY = destRect.top + destRect.height / 2 - sourceRect.top - sourceRect.height / 2;
+    clone.style.transform = `translate(${translateX}px, ${translateY}px)`;
+    clone.style.opacity = '.85';
+  });
+
+  scheduleSort(() => {
+    clone.remove();
+    source.style.opacity = '';
+    state.isAnimating = false;
+    onComplete();
+  }, 680);
+}
+
+function animateCardToLane(source, sourceRect, destination, onComplete) {
+  const destinationRect = destination.getBoundingClientRect();
+  const clone = source.cloneNode(true);
+  clone.classList.add('flying-card');
+  clone.style.top = `${sourceRect.top}px`;
+  clone.style.left = `${sourceRect.left}px`;
+  clone.style.width = `${sourceRect.width}px`;
+  clone.style.height = `${sourceRect.height}px`;
+  document.body.appendChild(clone);
+  destination.classList.add('receiving');
+  state.isAnimating = true;
+
+  requestAnimationFrame(() => {
+    const translateX = destinationRect.left - sourceRect.left;
+    const translateY = destinationRect.top - sourceRect.top;
+    const scaleX = destinationRect.width / sourceRect.width;
+    const scaleY = destinationRect.height / sourceRect.height;
+    clone.style.transform = `translate(${translateX}px, ${translateY}px) scale(${scaleX}, ${scaleY})`;
+    clone.style.opacity = '.3';
+  });
+
+  scheduleSort(() => {
+    clone.remove();
+    destination.classList.remove('receiving');
+    destination.classList.add('just-sorted');
+    state.isAnimating = false;
+    scheduleSort(() => destination.classList.remove('just-sorted'), 700);
+    onComplete();
+  }, 680);
+}
+
+function isCurrentSort(id) {
+  return state.mode === 'ai' && state.sortingId === id;
+}
+
+function clearSortingTimers() {
+  state.sortTimers.forEach((timer) => clearTimeout(timer));
+  state.sortTimers = [];
+  state.isAnimating = false;
+  document.querySelectorAll('.flying-card').forEach((card) => card.remove());
+}
+
+function scheduleSort(callback, delay) {
+  const timer = window.setTimeout(() => {
+    state.sortTimers = state.sortTimers.filter((id) => id !== timer);
+    callback();
+  }, delay);
+  state.sortTimers.push(timer);
+  return timer;
+}
+
+function renderAll() {
+  document.getElementById('app').dataset.mode = state.mode;
+  document.getElementById('mode-ai').classList.toggle('is-active', state.mode === 'ai');
+  document.getElementById('mode-off').classList.toggle('is-active', state.mode === 'off');
+  renderMetrics();
+  renderIncoming();
+  renderBoard();
+  renderLaneThroughput();
+  renderDecisionLog();
+  renderAllocation();
+  renderScenario();
+}
+
+function renderMetrics() {
+  const load = Math.round(state.networkLoad);
+  const ringFill = document.getElementById('load-ring-fill');
+  const color = load >= 85 ? '#ff6f78' : load >= 65 ? '#f3c963' : '#ffffff';
+  if (ringFill) {
+    ringFill.style.stroke = color;
+    ringFill.style.strokeDashoffset = `${LOAD_RING_CIRCUMFERENCE * (1 - load / 100)}`;
+  }
+
+  document.getElementById('network-load').textContent = `${load}%`;
+  document.getElementById('traffic-total').textContent = state.traffic.length;
+  document.getElementById('protected-total').textContent = state.mode === 'ai' ? state.traffic.filter((flow) => flow.priority === 'HIGH').length : 0;
+
+  const label = document.getElementById('network-load-label');
+  const note = document.getElementById('congestion-note');
+  if (load >= 85) {
+    label.textContent = 'ネットワーク混雑';
+    note.textContent = `AI再配分稼働中 · 負荷 ${load}%`;
+  } else if (load >= 65) {
+    label.textContent = '負荷上昇中';
+    note.textContent = '優先保護が有効です';
+  } else {
+    label.textContent = 'ネットワーク正常';
+    note.textContent = 'AIがすべてのフローを監視中';
+  }
+
+  const decisionState = document.getElementById('decision-state');
+  const decisionDetail = document.getElementById('decision-detail');
+  if (state.mode === 'off') {
+    decisionState.textContent = '未仕分け';
+    decisionDetail.textContent = 'AI分類は無効です';
+  } else if (state.sortingId) {
+    const flow = flowById(state.sortingId);
+    decisionState.textContent = state.sortStage === 'assigned' ? '優先度割り当て済み' : '解析中';
+    decisionDetail.textContent = flow ? `${flow.name} を評価中` : 'トラフィックテレメトリを検査中';
+  } else if (state.queue.length || pendingFlows().length) {
+    decisionState.textContent = 'スキャン中';
+    decisionDetail.textContent = `${pendingFlows().length} 件が待機エリアにあります`;
+  } else {
+    decisionState.textContent = 'すべてルーティング済み';
+    decisionDetail.textContent = '継続的な再評価が稼働中';
+  }
+}
+
+function renderIncoming() {
+  const container = document.getElementById('incoming-cards');
+  const countEl = document.getElementById('incoming-count');
+  if (!container || state.mode === 'off') return;
+
+  const pending = pendingFlows();
+  if (countEl) countEl.textContent = `${pending.length} 件`;
+  if (state.isAnimating) return;
+
+  container.innerHTML = pending.map((flow) => trafficCard(flow, { pending: true })).join('');
+}
+
+function renderBoard() {
+  renderSortingStage();
+  const isOff = state.mode === 'off';
+  const isEmergency = state.scenario === 'emergency';
+  
+  // AI OFF時に高負荷レーンが逼迫しているかを確認
+  let highIsCritical = false;
+  if (isOff) {
+    const highStat = state.laneStats.find((s) => s.priority === 'HIGH');
+    highIsCritical = highStat?.isCritical || false;
+  }
+
+  const assigned = isOff ? [] : state.traffic.filter((flow) => state.sortedIds.has(flow.id));
+  ['HIGH', 'MEDIUM', 'LOW'].forEach((priority) => {
+    const lower = priorityClass(priority);
+    const items = assigned.filter((flow) => flow.priority === priority);
+    const container = document.getElementById(`lane-${lower}`);
+    container.innerHTML = items.map((flow) => trafficCard(flow, { compact: true })).join('');
+    document.getElementById(`${lower}-count`).textContent = `${items.length} 件`;
+    document.getElementById(`${lower}-bandwidth`).textContent = `${formatMbps(sum(items, 'allocatedBandwidth'))} Mbps`;
+  });
+
+  const unmanaged = document.getElementById('unmanaged-cards');
+  // AI OFFかつ緊急時、本来は保護されるべき「高優先度」フローが制限を受けている場合に危険（赤）状態にする
+  unmanaged.innerHTML = isOff ? state.traffic.map((flow) => {
+    const isDanger = isOff && isEmergency && highIsCritical && flow.priority === 'HIGH';
+    return trafficCard(flow, { unmanaged: true, compact: true, danger: isDanger });
+  }).join('') : '';
+  document.getElementById('unmanaged-count').textContent = `${state.traffic.length} 件`;
+  document.getElementById('unmanaged-bandwidth').textContent = `${formatMbps(sum(state.traffic, 'requestedBandwidth'))} Mbps`;
+
+  const total = state.traffic.length;
+  const routed = state.mode === 'ai' ? state.sortedIds.size : 0;
+  document.getElementById('sorting-progress').textContent = `${routed} / ${total}`;
+  document.getElementById('sorting-progress-bar').style.width = `${total ? (routed / total) * 100 : 0}%`;
+}
+
+function renderLaneThroughput() {
+  const stats = state.laneStats.length ? state.laneStats : computeLaneStats();
+  const hintTexts = state.mode === 'off'
+    ? { high: '高負荷 · 保護なし', medium: '中負荷 · 均等配分', low: '低負荷 · 奪い合い' }
+    : { high: 'AI保護 · 低遅延優先', medium: 'バランス配分 · 適応型', low: 'ネットワーク混雑時は後回し' };
+
+  stats.forEach(({ priority, demand, allocated, ratio, latency, isCritical, isWarning, isHealthy }) => {
+    const lower = priorityClass(priority);
+    const panel = document.getElementById(`lane-throughput-${lower}`);
+    const lane = document.querySelector(`.priority-lane--${lower}`);
+    const allocatedLine = document.getElementById(`${lower}-throughput-allocated-line`);
+    const demandLine = document.getElementById(`${lower}-throughput-demand-line`);
+    const allocatedDot = document.getElementById(`${lower}-throughput-allocated-dot`);
+    const demandDot = document.getElementById(`${lower}-throughput-demand-dot`);
+    const value = document.getElementById(`${lower}-throughput-value`);
+    const latencyEl = document.getElementById(`${lower}-throughput-latency`);
+    const note = document.getElementById(`${lower}-throughput-note`);
+    const hint = document.getElementById(`${lower}-lane-hint`);
+    const history = state.laneHistory[priority];
+    const maxY = laneChartMaxY(priority);
+
+    if (!panel || !allocatedLine || !demandLine || !value || !latencyEl || !note) return;
+
+    if (hint) hint.textContent = hintTexts[lower];
+
+    allocatedLine.setAttribute('points', buildLinePoints(history.allocated, maxY));
+    demandLine.setAttribute('points', buildLinePoints(history.demand, maxY));
+
+    const allocatedLatest = latestChartPoint(history.allocated, maxY);
+    const demandLatest = latestChartPoint(history.demand, maxY);
+    if (allocatedDot) {
+      allocatedDot.setAttribute('cx', allocatedLatest.x.toFixed(2));
+      allocatedDot.setAttribute('cy', allocatedLatest.y.toFixed(2));
+    }
+    if (demandDot) {
+      demandDot.setAttribute('cx', demandLatest.x.toFixed(2));
+      demandDot.setAttribute('cy', demandLatest.y.toFixed(2));
+    }
+
+    value.textContent = `${formatMbps(allocated)} / ${formatMbps(demand)}`;
+    latencyEl.textContent = demand > 0 ? `遅延 ${latency} ms` : '遅延 — ms';
+
+    panel.classList.remove('is-critical', 'is-warning', 'is-healthy');
+    lane?.classList.remove('is-lane-danger');
+
+    if (state.mode === 'off') {
+      if (isCritical) {
+        panel.classList.add('is-critical');
+        lane?.classList.add('is-lane-danger');
+        note.textContent = '🚨 超高遅延 — 通信崩壊寸前';
+      } else if (isWarning) {
+        panel.classList.add('is-warning');
+        note.textContent = '帯域が逼迫';
+      } else if (demand > 0) {
+        note.textContent = '優先保護なし';
+      } else {
+        note.textContent = '';
+      }
+      return;
+    }
+
+    if (isHealthy) {
+      panel.classList.add('is-healthy');
+      note.textContent = 'AI保護中';
+    } else if (demand > 0 && ratio < 0.85) {
+      panel.classList.add('is-warning');
+      note.textContent = '帯域調整中';
+    } else if (demand > 0) {
+      note.textContent = '安定';
+    } else {
+      note.textContent = '';
+    }
+  });
+}
+
+function renderSortingStage() {
+  const stage = document.getElementById('sorting-stage');
+  const title = document.getElementById('sorting-title');
+  const stateLabel = document.getElementById('sorting-state');
+  const caption = document.getElementById('sorting-caption');
+
+  if (state.mode === 'off') {
+    title.textContent = 'トラフィック未仕分け';
+    stateLabel.textContent = 'オフライン';
+    stateLabel.classList.add('is-off');
+    caption.textContent = 'AI OFF: トラフィックは個別の優先度判断なしでまとめて表示されます。';
+    stage.innerHTML = '<div class="ai-off-card"><strong>AI仕分け無効</strong><p>検出されたすべてのフローは未管理トラフィックで待機中です。</p></div>';
+    return;
+  }
+
+  stateLabel.classList.remove('is-off');
+  if (!state.sortingId) {
+    const complete = state.queue.length === 0 && pendingFlows().length === 0 && state.traffic.length > 0;
+    title.textContent = complete ? 'すべて仕分け完了' : 'AI判断待機中';
+    stateLabel.textContent = complete ? '監視中' : '待機中';
+    caption.textContent = complete
+      ? 'AIは割り当て済みレーンを継続的に再評価します。'
+      : '待機エリアからカードをクリックして、AI解析へ送ってください。';
+    stage.innerHTML = `<div class="sorting-idle"><div class="sorting-idle__icon">${complete ? '✓' : '👆'}</div><strong>${complete ? '継続的な再評価' : 'カードをクリックしてAI仕分け開始'}</strong><p>${complete ? 'ネットワーク状況の変化に応じてレーン割り当てが変更される場合があります。' : '左の待機エリアにある未仕分けカードをクリックすると、個別にAIが解析し最適なレーンへ割り当てます。'}</p></div>`;
+    return;
+  }
+
+  const flow = flowById(state.sortingId);
+  if (!flow) return;
+  title.textContent = 'トラフィック解析中';
+  stateLabel.textContent = state.sortStage === 'assigned' ? 'ルーティング中' : '解析中';
+  caption.textContent = state.sortStage === 'assigned'
+    ? `${flow.name} を${priorityLabel(flow.priority)}レーンへ移動中。`
+    : `${flow.name} を一件ずつ解析中。`;
+  stage.innerHTML = sortingCard(flow, state.sortStage);
+}
+
+function trafficCard(flow, { unmanaged = false, pending = false, compact = false, danger = false } = {}) {
+  const priority = unmanaged || pending ? 'UNSORTED' : flow.priority;
+  const className = unmanaged ? 'unmanaged' : pending ? 'pending' : priorityClass(flow.priority);
+  const status = unmanaged ? 'UNMANAGED' : pending ? 'UNSORTED' : flow.status;
+  const score = unmanaged || pending ? '—' : flow.score;
+  const compactClass = compact ? ' traffic-card--compact' : '';
+  const dangerClass = danger ? ' is-danger' : '';
+  const eyebrow = danger ? '⚠ 遅延・パケットロス発生' : (pending ? '待機中' : unmanaged ? '未管理フロー' : 'AI分類済みフロー');
+
+  return `
+    <article class="traffic-card traffic-card--${className}${compactClass}${dangerClass}" data-traffic-id="${flow.id}">
+      <p class="traffic-card__eyebrow">${eyebrow}</p>
+      <span class="traffic-card__priority">${pending || unmanaged ? statusLabel('UNSORTED') : priorityLabel(priority)}</span>
+      <h3>${flow.name}</h3>
+      <div class="traffic-card__score"><span>優先度スコア</span><strong>${score}</strong></div>
+      <dl class="traffic-card__details">
+        <div><dt>帯域幅</dt><dd>${formatMbps(flow.allocatedBandwidth)} Mbps</dd></div>
+        <div><dt>遅延</dt><dd>${flow.latency} ms</dd></div>
+        <div><dt>信頼度</dt><dd>${flow.confidence}%</dd></div>
+        <div><dt>状態</dt><dd>${pending ? '待機中' : unmanaged ? 'AI待機中' : '割り当て済み'}</dd></div>
+      </dl>
+      <span class="traffic-card__status ${statusClass(status)}">${statusLabel(status)}</span>
+    </article>`;
+}
+
+function sortingCard(flow, sortStage) {
+  const steps = flow.reasons;
+  const activeIndex = sortStage === 'detected' ? 0 : sortStage === 'analyzing' ? 1 : 2;
+  const directionClass = `to-${priorityClass(flow.priority)}`;
+  const card = trafficCard(flow);
+  return `
+    <div class="sorting-card">
+      ${card}
+      <div class="analysis-panel">
+        <p class="analysis-title">${sortStage === 'assigned' ? '優先度割り当て済み' : 'トラフィックパターン解析中'}</p>
+        <ol class="analysis-steps">
+          ${steps.map((reason, index) => `<li class="${index < activeIndex ? 'is-complete' : index === activeIndex ? 'is-active' : ''}">${reason}</li>`).join('')}
+        </ol>
+        <div class="route-preview">
+          <span>待機</span><span class="route-arrow">→</span><span>AI</span><span class="route-arrow">→</span><strong class="${directionClass}">${priorityLabel(flow.priority)}</strong>
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderDecisionLog() {
+  const container = document.getElementById('decision-log');
+  const stream = document.getElementById('stream-label');
+  stream.textContent = state.mode === 'ai' ? 'ライブ' : '一時停止';
+  container.innerHTML = state.logs.slice(0, 3).map((entry) => `
+    <div class="decision-entry"><time>${entry.time}</time><p><strong class="log-${entry.tone}">${entry.label}</strong> ${entry.message}</p></div>
+  `).join('') || '<div class="decision-entry"><time>--:--</time><p>トラフィックテレメトリ待機中。</p></div>';
+}
+
+function renderAllocation() {
+  ['HIGH', 'MEDIUM', 'LOW'].forEach((priority) => {
+    const lower = priorityClass(priority);
+    const stat = state.laneStats.find((entry) => entry.priority === priority);
+    const value = state.mode === 'ai' ? state.allocation[priority] : (stat?.allocated || 0);
+    document.getElementById(`allocation-${lower}`).style.width = `${value}%`;
+    document.getElementById(`allocation-${lower}-value`).textContent = `${formatMbps(value)} Mbps`;
+  });
+}
+
+function renderScenario() {
+  const scenario = SCENARIOS[state.scenario];
+  document.getElementById('scenario-name').textContent = scenario.name;
+  document.getElementById('scenario-description').textContent = scenario.description;
+  document.querySelectorAll('.scenario-button').forEach((button) => {
+    button.classList.toggle('is-active', button.dataset.scenario === state.scenario);
+  });
+}
+
+function addLog(message, tone = 'ai') {
+  const toneLabels = { ai: 'AI', high: '高', medium: '中', low: '低' };
+  state.logs.unshift({
+    time: new Intl.DateTimeFormat('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).format(new Date()),
+    label: toneLabels[tone] || tone.toUpperCase(),
+    tone,
+    message,
+  });
+  state.logs = state.logs.slice(0, 16);
+}
+
+function flowById(id) { return state.traffic.find((flow) => flow.id === id); }
+function statusClass(status) { return `status-${status.toLowerCase()}`; }
+function sum(items, key) { return round1(items.reduce((total, item) => total + (item[key] || 0), 0)); }
+function round1(value) { return Math.round(value * 10) / 10; }
+function formatMbps(value) { return Number(value || 0).toFixed(1); }
+function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
+
+document.addEventListener('DOMContentLoaded', () => {
+  addLog('Smart Traffic AI を初期化 — すべてのフローを待機エリアに配置しました。', 'ai');
+  applyScenario('normal', { replay: false });
+  renderAll();
+  
+  state.timer = window.setInterval(simulationTick, TICK_INTERVAL);
+});
+  </script>
+</body>
+</html>
